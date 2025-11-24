@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>好柿發生</title>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700&display=swap');
+
+        :root {
+            --bg-dark: #121212;
+            --grid-line: rgba(255, 255, 255, 0.08);
+            --neon-blue: #4db8ff;
+            --neon-orange: #ffaa00;
+            --neon-red: #ff3333;
+        }
+
+        * { -webkit-tap-highlight-color: transparent; outline: none; box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: 'Noto Sans TC', sans-serif; background-color: var(--bg-dark); color: white; user-select: none; }
+        
+        /* --- 背景特效 --- */
+        #bg-effects {
+            position: fixed; width: 100vw; height: 100vh; pointer-events: none;
+            background-image:
+                linear-gradient(var(--grid-line) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+            background-size: 40px 40px;
+            z-index: 1;
+        }
+        .mosaic-cell { width: 100%; height: 100%; opacity: 0; transition: opacity 0.5s; }
+        .flicker-blue { animation: flickerAnim 2s ease-out forwards; background-color: var(--neon-blue); box-shadow: 0 0 15px var(--neon-blue); }
+        .flicker-orange { animation: flickerAnim 1.5s ease-out forwards; background-color: var(--neon-orange); box-shadow: 0 0 15px var(--neon-orange); }
+        @keyframes flickerAnim { 0%{opacity:0} 10%{opacity:0.5;transform:scale(0.9)} 20%{opacity:0.1} 50%{opacity:0.3} 100%{opacity:0;transform:scale(1)} }
+        
+        /* --- 主內容 --- */
+        .container { position: absolute; width: 100%; height: 100%; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6vh 0 8vh 0; pointer-events: none; }
+        
+        header { text-align: center; z-index: 15; }
+        
+        h1 {
+            color: #ffffff; 
+            font-size: clamp(2.5rem, 9vw, 3.8rem); 
+            font-weight: 700; margin: 0; letter-spacing: 2px;
+            text-shadow: 0 0 5px rgba(255, 255, 255, 0.9), 0 0 15px var(--neon-blue), 0 0 35px var(--neon-blue);
+        }
+
+        .subtitle {
+            color: var(--neon-orange);
+            font-size: clamp(1.2rem, 5vw, 1.8rem); font-weight: 500; margin-top: 20px; letter-spacing: 1px;
+            text-shadow: 0 0 5px var(--neon-orange), 0 0 10px var(--neon-orange);
+            transition: 0.5s;
+        }
+        
+        /* --- 柿子互動區 (修改處：尺寸放大 1.2 倍) --- */
+        .visual-area-wrapper { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; }
+        .visual-area {
+            /* 220px * 1.2 = 264px */
+            width: 264px; height: 264px; 
+            /* 60vw * 1.2 = 72vw */
+            max-width: 72vw; max-height: 72vw;
+            position: relative; pointer-events: auto; z-index: 20; cursor: pointer;
+        }
+        .layer-img {
+            position: absolute; width: 100%; height: 100%; object-fit: contain; transition: transform 0.1s, opacity 0.3s, filter 0.1s;
+            /* 平常無光暈 */
+            filter: none;
+        }
+        .hidden { opacity: 0; pointer-events: none; }
+        
+        /* 呼吸動畫 */
+        .pulse { animation: pulseNeon 2.5s infinite ease-in-out; }
+        @keyframes pulseNeon {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        /* 完成時的紅色心跳 */
+        .heart-pulse { animation: heartBeat 1.5s infinite ease-in-out; }
+        @keyframes heartBeat {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 2px var(--neon-red)) drop-shadow(0 0 6px var(--neon-red)); }
+            50% { transform: scale(1.1); filter: drop-shadow(0 0 3px var(--neon-red)) drop-shadow(0 0 12px var(--neon-red)); }
+        }
+
+        /* 點擊觸發時加入強烈光暈 */
+        .visual-area.active .layer-img { 
+            transform: scale(0.94); 
+            transition: 0.05s; 
+            filter: brightness(1.3) drop-shadow(0 0 2px var(--neon-orange)) drop-shadow(0 0 10px var(--neon-orange)); 
+        }
+        
+        /* --- 底部區域 --- */
+        .bottom-section { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 20px; min-height: 100px; position: relative; }
+        .progress-wrapper {
+            width: 60%; max-width: 300px; height: 10px;
+            background: #000; border: 1px solid #333; border-radius: 10px;
+            padding: 1px; transition: 0.5s;
+            box-shadow: 0 0 10px rgba(255, 170, 0, 0.2);
+        }
+        .progress-bar {
+            width: 0%; height: 100%; border-radius: 10px;
+            background: linear-gradient(90deg, var(--neon-orange), var(--neon-red));
+            box-shadow: 0 0 15px var(--neon-orange);
+            transition: width 0.1s linear;
+        }
+        .success-text {
+            position: absolute; bottom: 40px;
+            color: var(--neon-orange); font-size: clamp(1.5rem, 6vw, 2.4rem); font-weight: 700;
+            opacity: 0; transform: scale(0.8); transition: 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            text-shadow: 0 0 10px var(--neon-orange), 0 0 20px var(--neon-red); white-space: nowrap;
+        }
+        .success-text.show { opacity: 1; transform: scale(1); }
+        
+        /* --- 鎖定畫面 --- */
+        #lock-screen { position: fixed; inset: 0; background: rgba(18, 18, 18, 0.95); z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; backdrop-filter: blur(10px); }
+        .lock-content { background: rgba(255,255,255,0.05); padding: 30px; border-radius: 20px; border: 1px solid rgba(77, 184, 255, 0.3); text-align: center; box-shadow: 0 0 30px rgba(77, 184, 255, 0.1); }
+        .lock-icon { font-size: 60px; margin-bottom: 10px; filter: drop-shadow(0 0 10px var(--neon-blue)); }
+        
+        /* --- 粒子特效 --- */
+        .particle { position: absolute; border-radius: 50%; pointer-events: none; z-index: 100; box-shadow: 0 0 10px currentColor; }
+    </style>
+</head>
+<body>
+    <div id="bg-effects"><div id="grid" style="display:grid;width:100%;height:100%"></div></div>
+    
+    <div class="container">
+        <header>
+            <h1>好柿發生</h1>
+            <div class="subtitle" id="inst">請點擊柿心，許下心願</div>
+        </header>
+        
+        <div class="visual-area-wrapper">
+            <div class="visual-area" id="target">
+                <img src="01.png" id="img1" class="layer-img pulse" alt="01">
+                <img src="02.png" id="img2" class="layer-img hidden" alt="02">
+            </div>
+        </div>
+
+        <div class="bottom-section">
+            <div class="progress-wrapper" id="pw"><div class="progress-bar" id="pb"></div></div>
+            <div class="success-text" id="msg"></div>
+        </div>
+    </div>
+
+    <div id="lock-screen" style="display:flex">
+        <div class="lock-content">
+            <div class="lock-icon">🔒</div>
+            <h2 style="color:var(--neon-blue);text-shadow:0 0 10px var(--neon-blue);margin:10px 0;">活動準備中</h2>
+            <div style="margin:20px 0;color:#ccc;">
+                每日開放時間<br>
+                <span style="color:var(--neon-orange);font-size:1.4em;font-weight:bold;text-shadow:0 0 10px var(--neon-orange);">18:00 - 22:00</span>
+            </div>
+            <div style="color:#888;font-family:monospace" id="clock"></div>
+        </div>
+    </div>
+
+    <script>
+        const SERVER_URL = 'https://yusinlab-wishingtree.onrender.com'; 
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const groupID = urlParams.get('id') || '1';
+        console.log("目前手機對應的燈組 ID:", groupID);
+
+        let socket;
+        try { 
+            socket = io(SERVER_URL); 
+            socket.on('connect', ()=> { console.log("已連線雲端"); socket.emit('page_view', { group: groupID }); }); 
+        } catch(e){ console.error("連線失敗:", e); }
+
+        const lock = document.getElementById('lock-screen'), clock = document.getElementById('clock');
+        function checkTime() {
+            const now = new Date(); clock.textContent = now.toLocaleTimeString();
+            const h = now.getHours();
+            const isTesting = true; 
+            if((h >= 18 && h < 22) || isTesting) lock.style.display = 'none'; else lock.style.display = 'flex';
+        }
+        setInterval(checkTime, 1000); checkTime();
+
+        const t = document.getElementById('target'), pb = document.getElementById('pb'), pw = document.getElementById('pw'), msg = document.getElementById('msg'), inst = document.getElementById('inst'), i1 = document.getElementById('img1'), i2 = document.getElementById('img2');
+        let prog = 0, done = false;
+        
+        // 20 組祝福語
+        const msgs = [
+            "好柿發生，心想事成！", "柿柿如意，大吉大利！", "馬到柿成，柿柿如意！", "柿不可擋，好運旺旺！", 
+            "喜從天降，柿柿順心！", "柿代運轉，財源滾滾！", "好運連連，喜氣洋洋！", "一生一柿，幸福美滿！", 
+            "萬事勝意，好柿成雙！", "笑口常開，好柿花生！", "吉星高照，柿柿平安！", "心花怒放，好運當頭！", 
+            "美夢成真，柿事順利！", "福氣滿滿，好柿連連！", "前程似錦，柿不可擋！", "身體健康，萬柿如意！", 
+            "日日好日，歲歲平安！", "好運加倍，快樂加滿！", "財氣沖天，柿在必得！", "百事可樂，萬柿大吉！"
+        ];
+
+        t.addEventListener('pointerdown', (e) => {
+            if(lock.style.display !== 'none' || done) return;
+            prog = Math.min(prog + 15, 100); 
+            pb.style.width = prog + '%'; 
+            t.classList.add('active');
+            spawnP(e.clientX, e.clientY);
+            if(prog >= 100) setTimeout(finish, 100);
+        });
+        window.addEventListener('pointerup', () => t.classList.remove('active'));
+
+        function finish() {
+            done = true;
+            if(socket) socket.emit('send_wish', { group: groupID });
+            
+            i1.classList.add('hidden'); i1.classList.remove('pulse'); 
+            i2.classList.remove('hidden'); i2.classList.add('heart-pulse');
+            
+            inst.style.opacity = 0; 
+            setTimeout(()=> { inst.textContent="您的願望已傳送"; inst.style.textShadow="0 0 20px var(--neon-red)"; }, 500);
+            setTimeout(()=>inst.style.opacity=1, 600);
+            
+            pw.style.opacity = 0; 
+            msg.textContent = msgs[Math.floor(Math.random()*msgs.length)]; 
+            msg.classList.add('show');
+            setTimeout(reset, 5000);
+        }
+
+        function reset() {
+            prog=0; done=false; pb.style.width='0%'; pw.style.opacity=1; msg.classList.remove('show');
+            inst.style.opacity=0; 
+            setTimeout(()=>{ inst.textContent="請點擊柿心，許下心願"; inst.style.textShadow="0 0 10px var(--neon-orange)"; }, 500);
+            setTimeout(()=>inst.style.opacity=1, 600);
+            i2.classList.add('hidden'); i2.classList.remove('heart-pulse'); 
+            i1.classList.remove('hidden'); i1.classList.add('pulse');
+        }
+        
+        function spawnP(x,y){ 
+            for(let i=0;i<12;i++){ 
+                let p=document.createElement('div'); p.className='particle'; 
+                const colors = ['var(--neon-orange)', 'var(--neon-blue)', '#ffffff'];
+                const color = colors[Math.floor(Math.random()*colors.length)];
+                p.style.background = color; p.style.color = color;
+                const size = (8 + Math.random() * 6) + 'px';
+                p.style.width = size; p.style.height = size;
+                p.style.left=x+'px'; p.style.top=y+'px'; 
+                document.body.append(p); 
+                
+                let a=Math.random()*6.28;
+                let v = 200 + Math.random() * 250;
+                
+                requestAnimationFrame(()=>{
+                    p.style.transition='0.7s ease-out'; 
+                    p.style.transform=`translate(${Math.cos(a)*v}px,${Math.sin(a)*v}px) scale(0)`; 
+                    p.style.opacity=0
+                }); 
+                setTimeout(()=>p.remove(), 700); 
+            } 
+        }
+        
+        // 背景閃爍邏輯 (中心加強)
+        const g=document.getElementById('grid'), s=40; 
+        for(let i=0; i<Math.ceil(window.innerWidth/s)*Math.ceil(window.innerHeight/s); i++){ 
+            let d=document.createElement('div'); d.className='mosaic-cell'; g.append(d); 
+        } 
+        g.style.gridTemplateColumns=`repeat(auto-fill,${s}px)`; 
+
+        function flickerCell(cell) {
+            if(cell && cell.classList.contains('mosaic-cell') && !cell.className.includes('flicker')) {
+                const flickerClass = Math.random() > 0.5 ? 'flicker-blue' : 'flicker-orange';
+                cell.classList.add(flickerClass);
+                setTimeout(()=>cell.classList.remove(flickerClass), 2000);
+            }
+        }
+
+        setInterval(()=>{ 
+            const allCells = document.querySelectorAll('.mosaic-cell');
+            if(allCells.length === 0) return;
+            // 1. 全域
+            let randomT = allCells[Math.floor(Math.random()*allCells.length)];
+            flickerCell(randomT);
+            // 2. 中間加強
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            const spreadX = window.innerWidth * 0.15; 
+            const spreadY = window.innerHeight * 0.15;
+            const targetX = centerX + (Math.random() * spreadX * 2 - spreadX);
+            const targetY = centerY + (Math.random() * spreadY * 2 - spreadY);
+            let centerT = document.elementFromPoint(targetX, targetY);
+            flickerCell(centerT);
+        }, 250);
+    </script>
+</body>
+</html>
